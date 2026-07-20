@@ -404,6 +404,7 @@ pub struct TradeResponse {
     pub asset_id: U256,
     pub side: Side,
     pub size: Decimal,
+    #[serde(deserialize_with = "empty_string_as_zero")]
     pub fee_rate_bps: Decimal,
     pub price: Decimal,
     pub status: TradeStatusType,
@@ -537,6 +538,7 @@ pub struct MakerOrder {
     pub maker_address: Address,
     pub matched_amount: Decimal,
     pub price: Decimal,
+    #[serde(deserialize_with = "empty_string_as_zero")]
     pub fee_rate_bps: Decimal,
     pub asset_id: U256,
     pub outcome: String,
@@ -917,4 +919,54 @@ pub struct RfqQuote {
     pub size_out: Decimal,
     /// Quoted price.
     pub price: Decimal,
+}
+
+#[cfg(test)]
+mod tests {
+    use rust_decimal_macros::dec;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn empty_trade_fee_rates_should_deserialize_as_zero() {
+        let trade = serde_json::from_value::<TradeResponse>(json!({
+            "id": "trade-1",
+            "taker_order_id": "taker-order-1",
+            "market": "0x0000000000000000000000000000000000000000000000000000000000000001",
+            "asset_id": "123",
+            "side": "BUY",
+            "size": "12.5",
+            "fee_rate_bps": "",
+            "price": "0.42",
+            "status": "CONFIRMED",
+            "match_time": "1705322096",
+            "last_update": "1705322130",
+            "outcome": "YES",
+            "bucket_index": 2,
+            "owner": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+            "maker_address": "0x2222222222222222222222222222222222222222",
+            "maker_orders": [{
+                "order_id": "maker-order-1",
+                "owner": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+                "maker_address": "0x2222222222222222222222222222222222222222",
+                "matched_amount": "7.5",
+                "price": "0.43",
+                "fee_rate_bps": "",
+                "asset_id": "123",
+                "outcome": "YES",
+                "side": "SELL"
+            }],
+            "transaction_hash": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+            "trader_side": "MAKER"
+        }))
+        .expect("empty fee_rate_bps fields should be accepted");
+
+        assert_eq!(trade.fee_rate_bps, Decimal::ZERO);
+        assert_eq!(trade.size, dec!(12.5));
+        assert_eq!(trade.price, dec!(0.42));
+        assert_eq!(trade.maker_orders[0].fee_rate_bps, Decimal::ZERO);
+        assert_eq!(trade.maker_orders[0].matched_amount, dec!(7.5));
+        assert_eq!(trade.maker_orders[0].price, dec!(0.43));
+    }
 }
