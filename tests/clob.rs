@@ -2804,6 +2804,39 @@ mod authenticated {
     }
 
     #[tokio::test]
+    async fn user_rewards_open_orders_filters_are_signed_and_paginated() -> anyhow::Result<()> {
+        let server = MockServer::start();
+        let client = create_authenticated(&server).await?;
+        let date = Utc::now().date_naive();
+        let mock = server.mock(|when, then| {
+            when.method(GET)
+                .path("/rewards/user/markets")
+                .header(POLY_ADDRESS, client.address().to_checksum(None))
+                .header(POLY_API_KEY, API_KEY)
+                .header(POLY_PASSPHRASE, PASSPHRASE)
+                .header_exists("POLY_SIGNATURE")
+                .query_param("date", date.to_string())
+                .query_param("signature_type", "0")
+                .query_param("only_open_orders", "true")
+                .query_param("page_size", "500")
+                .query_param("next_cursor", "next-page");
+            then.status(200)
+                .json_body(json!({"data": [], "next_cursor": "LTE=", "limit": 500, "count": 0}));
+        });
+        let request = UserRewardsEarningRequest::builder()
+            .date(date)
+            .only_open_orders(true)
+            .page_size(500)
+            .build();
+        let response = client
+            .user_earnings_and_markets_config(&request, Some("next-page".into()))
+            .await?;
+        assert_eq!(response.next_cursor, "LTE=");
+        mock.assert();
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn user_earnings_and_markets_config_should_succeed() -> anyhow::Result<()> {
         let server = MockServer::start();
         let client = create_authenticated(&server).await?;

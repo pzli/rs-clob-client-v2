@@ -164,6 +164,12 @@ pub struct UserRewardsEarningRequest {
     pub position: String,
     #[builder(default)]
     pub no_competition: bool,
+    /// Restrict results to markets with open orders for the authenticated user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_open_orders: Option<bool>,
+    /// Number of markets per page (the API supports up to 500).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<u32>,
 }
 
 #[non_exhaustive]
@@ -424,6 +430,38 @@ pub struct ApproveRfqOrderRequest {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn user_rewards_optional_filters_preserve_defaults_and_cursor() {
+        use crate::ToQueryParams as _;
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+        let legacy = super::UserRewardsEarningRequest::builder()
+            .date(date)
+            .build();
+        assert_eq!(
+            legacy.query_params(None),
+            "?date=2026-09-06&order_by=&position=&no_competition=false"
+        );
+        let filtered = super::UserRewardsEarningRequest::builder()
+            .date(date)
+            .only_open_orders(true)
+            .page_size(500)
+            .build();
+        let query = filtered.query_params(Some("cursor"));
+        assert!(query.contains("only_open_orders=true"));
+        assert!(query.contains("page_size=500"));
+        assert!(query.contains("next_cursor=cursor"));
+        let explicit_false = super::UserRewardsEarningRequest::builder()
+            .date(date)
+            .only_open_orders(false)
+            .build();
+        assert!(
+            explicit_false
+                .query_params(None)
+                .contains("only_open_orders=false")
+        );
+        assert!(!explicit_false.query_params(None).contains("page_size"));
+    }
+
     use super::*;
     use crate::ToQueryParams as _;
     use crate::types::b256;
